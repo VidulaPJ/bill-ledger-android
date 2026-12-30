@@ -47,6 +47,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _queue = MutableStateFlow<List<QueueItem>>(emptyList())
     val queue = _queue.asStateFlow()
 
+    init {
+        // photos left behind by a discarded or interrupted capture
+        runCatching {
+            val old = System.currentTimeMillis() - 6 * 60 * 60 * 1000L
+            java.io.File(app.cacheDir, "photos").listFiles()?.filter { it.lastModified() < old }?.forEach { it.delete() }
+        }
+    }
+
     /** One-line messages shown as a snackbar. */
     val message = MutableStateFlow<String?>(null)
 
@@ -113,6 +121,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             })
         } catch (e: OutOfMemoryError) {
             setQ(key, QState.FAILED, "Too large to read — try fewer or smaller photos")
+        } finally {
+            deleteOwnPhotos(uris)
+        }
+    }
+
+    /** Photos taken with "Take photo" live in the app's cache only until they are read; the app keeps the data, not the picture. */
+    private fun deleteOwnPhotos(uris: List<Uri>) {
+        val app = getApplication<Application>()
+        uris.filter { it.authority == "${app.packageName}.files" }.forEach { uri ->
+            uri.lastPathSegment?.let { name -> runCatching { java.io.File(java.io.File(app.cacheDir, "photos"), name).delete() } }
         }
     }
 
