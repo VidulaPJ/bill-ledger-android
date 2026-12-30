@@ -31,10 +31,10 @@ Every push to `main` builds a new APK with GitHub Actions (`.github/workflows/bu
 Open the folder in Android Studio (Ladybug or newer) and press Run, or from a terminal:
 
 ```
-./gradlew assembleDebug
+./gradlew assembleRelease
 ```
 
-The APK is written to `app/build/outputs/apk/debug/`.
+The APK is written to `app/build/outputs/apk/release/`.
 
 ## How it's built
 

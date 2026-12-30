@@ -13,13 +13,14 @@ android {
         applicationId = "com.vidula.billledger"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.1.0"
     }
 
     signingConfigs {
-        // A fixed key kept in the repo so every build installs over the last one.
-        getByName("debug") {
+        // The same key signs every build, so each new version installs over the last one and keeps the bills.
+        // It lives in this private repo; the public download repo only ever gets the signed APK.
+        create("release") {
             storeFile = rootProject.file("keystore/billledger-debug.jks")
             storePassword = "billledger"
             keyAlias = "billledger"
@@ -29,11 +30,11 @@ android {
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 

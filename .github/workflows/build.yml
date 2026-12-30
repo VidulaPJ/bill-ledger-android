@@ -29,8 +29,8 @@ jobs:
       - name: Build
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
-          cp app/build/outputs/apk/debug/app-debug.apk BillLedger.apk
+          ./gradlew assembleRelease --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk BillLedger.apk
 
       # Builds from main go to the "latest" release below, so an artifact copy is only kept
       # for pull requests (no release there), and only for 3 days, to save Actions storage.

@@ -21,6 +21,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import com.vidula.billledger.data.AppSettings
 import java.text.DateFormat
 import java.util.Date
@@ -69,6 +72,23 @@ fun SettingsScreen(
             }
         }
         Text("Totals and charts count bills in this currency.", color = l.mute, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp))
+
+        SectionTitle("About")
+        val context = LocalContext.current
+        val uri = LocalUriHandler.current
+        val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "" }
+        Text("Bill Ledger $version · made by Vidula", fontWeight = FontWeight.SemiBold)
+        Text("Your bills are kept only on this phone and are not copied to any cloud backup. To keep a backup or move to a new phone, link an Excel workbook above (Google Drive works well), then use Load from Excel on the new phone.",
+            color = l.mute, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
+        // these open the phone's browser or email app; Bill Ledger itself has no internet access
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = { runCatching { uri.openUri(SITE) } }) { Text("Website & updates") }
+            TextButton(onClick = { runCatching { uri.openUri(FEEDBACK) } }) { Text("Send feedback") }
+            TextButton(onClick = { runCatching { uri.openUri("$SITE" + "privacy.html") } }) { Text("Privacy") }
+        }
         Spacer(Modifier.height(40.dp))
     }
 }
+
+private const val SITE = "https://vidulapj.github.io/bill-ledger/"
+private const val FEEDBACK = "mailto:vidula.rane0306@gmail.com?subject=Bill%20Ledger%20feedback"
