@@ -16,15 +16,76 @@ import java.time.Month
  */
 object OnDeviceReader {
 
-    suspend fun read(pages: List<Bitmap>, defaultCurrency: String): Draft {
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        val rows = mutableListOf<String>()
-        try {
-            for (page in pages) rows += toRows(recognizer.process(InputImage.fromBitmap(page, 0)).await())
-        } finally {
-            recognizer.close()
+    private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+
+    /** Reads one photo or PDF page into its printed rows, top to bottom. */
+    suspend fun readRows(page: Bitmap): List<String> =
+        toRows(recognizer.process(InputImage.fromBitmap(page, 0)).await())
+
+    /**
+     * Builds one bill from several parts: the photos of a long receipt taken top to bottom,
+     * or the pages of a PDF. Lines repeated where one photo overlaps the next are counted once.
+     */
+    fun parseParts(parts: List<List<String>>, defaultCurrency: String): Draft = parse(joinParts(parts), defaultCurrency)
+
+    // ---------- joining overlapping photos ----------
+
+    internal fun joinParts(parts: List<List<String>>): List<String> {
+        val out = mutableListOf<String>()
+        for (part in parts) {
+            val rows = part.map { it.trim() }.filter { it.isNotEmpty() }
+            if (out.isEmpty()) { out += rows; continue }
+            val (dropTail, dropHead) = overlap(out, rows)
+            repeat(dropTail) { out.removeAt(out.lastIndex) }
+            out += rows.drop(dropHead)
         }
-        return parse(rows, defaultCurrency)
+        return out
+    }
+
+    /**
+     * Finds where the end of [prev] repeats at the start of [next]. Allows up to two half-cut
+     * rows at the bottom of one photo and the top of the next. Returns how many rows to drop
+     * from the end of prev and from the start of next.
+     */
+    private fun overlap(prev: List<String>, next: List<String>): Pair<Int, Int> {
+        var best = Triple(0, 0, 0) // matched rows, junk at end of prev, junk at start of next
+        for (e in 0..2) for (s in 0..2) {
+            val p = prev.dropLast(e)
+            val n = next.drop(s)
+            val maxK = minOf(15, p.size, n.size)
+            for (k in maxK downTo 1) {
+                if (k <= best.first) break
+                val tail = p.takeLast(k)
+                val head = n.take(k)
+                val same = tail.zip(head).count { (a, b) -> similar(a, b) }
+                // most rows must agree, and a single matching row must be a real line, not "1.00"
+                val ok = same >= kotlin.math.ceil(k * 0.75).toInt() && similar(tail.first(), head.first()) &&
+                    (k > 1 || (tail[0].count { it.isLetter() } >= 3 && PRICE.containsMatchIn(tail[0])))
+                if (ok) { best = Triple(k, e, s); break }
+            }
+        }
+        return if (best.first == 0) 0 to 0 else best.second to (best.third + best.first)
+    }
+
+    private fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() || it == '.' }
+
+    private fun similar(a: String, b: String): Boolean {
+        val x = norm(a); val y = norm(b)
+        if (x.length < 3 || y.length < 3) return false
+        if (x == y) return true
+        return x.length >= 6 && levenshtein(x, y) <= maxOf(1, maxOf(x.length, y.length) / 8)
+    }
+
+    private fun levenshtein(a: String, b: String): Int {
+        if (kotlin.math.abs(a.length - b.length) > 8) return Int.MAX_VALUE
+        var prev = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val cur = IntArray(b.length + 1)
+            cur[0] = i
+            for (j in 1..b.length) cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+            prev = cur
+        }
+        return prev[b.length]
     }
 
     /** ML Kit returns columns as separate blocks; rebuild printed rows by grouping lines at the same height. */

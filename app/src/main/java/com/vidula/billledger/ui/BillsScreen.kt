@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vidula.billledger.Money
 import com.vidula.billledger.data.BillWithItems
+import com.vidula.billledger.reading.totalCheck
 import java.time.LocalDate
 
 @Composable
@@ -60,6 +61,8 @@ fun BillsScreen(bills: List<BillWithItems>, cur: String, category: String?, onCa
                         val due = if (b.bill.due.isNotBlank()) " · due ${b.bill.due}" else ""
                         Text("${b.bill.date} · ${b.bill.category}${if (b.items.isNotEmpty()) " · ${b.items.size} items" else ""}$due",
                             color = if (b.bill.due in today..soon) l.red else l.mute, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        if (totalCheck(b.bill.total, b.items) != null)
+                            Text("Items don't add up to the total — tap to check", color = l.red, style = MaterialTheme.typography.labelMedium)
                     }
                     Text(Money.format(b.bill.total, b.bill.currency), fontWeight = FontWeight.SemiBold)
                 }

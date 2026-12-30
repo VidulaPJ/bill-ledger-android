@@ -46,3 +46,17 @@ fun cleanItem(i: Item): Item? {
 }
 
 fun round2(v: Double) = Math.round(v * 100) / 100.0
+
+/**
+ * Compares the items found with the printed total. Returns a short warning when they disagree,
+ * which usually means a line was missed or a discount was applied. Null when they agree, when
+ * the items plus 5% VAT make the total, or when there are too few items to judge.
+ */
+fun totalCheck(total: Double, items: List<Item>): String? {
+    if (items.size < 2 || total <= 0) return null
+    val sum = items.sumOf { it.amount }
+    val tolerance = maxOf(0.05, total * 0.005)
+    if (kotlin.math.abs(total - sum) <= tolerance) return null
+    if (kotlin.math.abs(total - sum * 1.05) <= maxOf(0.10, total * 0.005)) return null
+    return "check: items add up to ${"%.2f".format(sum)}, bill says ${"%.2f".format(total)}"
+}

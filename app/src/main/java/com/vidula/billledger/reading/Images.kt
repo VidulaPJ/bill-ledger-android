@@ -8,17 +8,70 @@ import android.graphics.ImageDecoder
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Build
-import java.io.ByteArrayOutputStream
+import android.os.ParcelFileDescriptor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
-private const val MAX_SIDE = 1600
+/**
+ * Photos keep up to 3000 px on the long side (and at most ~12 megapixels), so the small print
+ * on long hypermarket receipts stays readable. Earlier builds shrank everything to 1600 px.
+ */
+private const val MAX_SIDE = 3000
+private const val MAX_PIXELS = 12_000_000
+/** PDF pages are drawn 1600 px wide; long e-receipts can run to many pages. */
+private const val PDF_WIDTH = 1600
+private const val MAX_PDF_PAGES = 30
 
-/** Loads a photo (rotated upright on Android 9+) or the first two pages of a PDF as bitmaps no larger than 1600 px. */
-fun loadPages(context: Context, uri: Uri): List<Bitmap> {
-    val type = context.contentResolver.getType(uri) ?: ""
-    return if (type == "application/pdf" || uri.toString().endsWith(".pdf", true)) pdfPages(context, uri) else listOf(photo(context, uri))
+private fun isPdf(context: Context, uri: Uri) =
+    context.contentResolver.getType(uri) == "application/pdf" || uri.toString().endsWith(".pdf", true)
+
+/**
+ * Hands each page of a photo or PDF to [block], one at a time, and frees it afterwards,
+ * so a 20-page receipt never sits in memory all at once.
+ */
+suspend fun forEachPage(context: Context, uri: Uri, block: suspend (Bitmap) -> Unit) {
+    if (!isPdf(context, uri)) {
+        val bmp = withContext(Dispatchers.IO) { photo(context, uri) }
+        try { block(bmp) } finally { bmp.recycle() }
+        return
+    }
+    // PdfRenderer needs a seekable file, so copy the PDF into the cache first.
+    val tmp = File(context.cacheDir, "bill-${System.nanoTime()}.pdf")
+    withContext(Dispatchers.IO) {
+        context.contentResolver.openInputStream(uri).use { input ->
+            tmp.outputStream().use { out -> requireNotNull(input) { "Couldn't open that PDF" }.copyTo(out) }
+        }
+    }
+    try {
+        val fd = ParcelFileDescriptor.open(tmp, ParcelFileDescriptor.MODE_READ_ONLY)
+        PdfRenderer(fd).use { pdf ->
+            for (i in 0 until min(pdf.pageCount, MAX_PDF_PAGES)) {
+                val bmp = withContext(Dispatchers.IO) {
+                    pdf.openPage(i).use { page ->
+                        val k = PDF_WIDTH.toFloat() / page.width
+                        Bitmap.createBitmap((page.width * k).roundToInt(), (page.height * k).roundToInt(), Bitmap.Config.ARGB_8888).also {
+                            it.eraseColor(Color.WHITE)
+                            page.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        }
+                    }
+                }
+                try { block(bmp) } finally { bmp.recycle() }
+            }
+        }
+    } finally {
+        tmp.delete()
+    }
+}
+
+private fun scaleFor(w: Int, h: Int): Float {
+    val bySide = MAX_SIDE.toFloat() / max(w, h)
+    val byPixels = sqrt(MAX_PIXELS.toFloat() / (w.toFloat() * h))
+    return min(1f, min(bySide, byPixels))
 }
 
 private fun photo(context: Context, uri: Uri): Bitmap {
@@ -28,38 +81,15 @@ private fun photo(context: Context, uri: Uri): Bitmap {
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             val w = info.size.width
             val h = info.size.height
-            val k = MAX_SIDE.toFloat() / max(w, h)
+            val k = scaleFor(w, h)
             if (k < 1f) decoder.setTargetSize((w * k).roundToInt(), (h * k).roundToInt())
         }
     }
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     context.contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it, null, bounds) }
     var sample = 1
-    while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
+    while (scaleFor(bounds.outWidth / sample, bounds.outHeight / sample) < 0.5f) sample *= 2
     val opts = BitmapFactory.Options().apply { inSampleSize = sample }
     return context.contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it, null, opts) }
         ?: error("Couldn't open that image")
 }
-
-private fun pdfPages(context: Context, uri: Uri): List<Bitmap> {
-    // PdfRenderer needs a seekable file, so copy the PDF into the cache first.
-    val tmp = File(context.cacheDir, "bill.pdf")
-    context.contentResolver.openInputStream(uri).use { input ->
-        tmp.outputStream().use { out -> requireNotNull(input) { "Couldn't open that PDF" }.copyTo(out) }
-    }
-    val fd = android.os.ParcelFileDescriptor.open(tmp, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
-    return PdfRenderer(fd).use { pdf ->
-        (0 until minOf(pdf.pageCount, 2)).map { i ->
-            pdf.openPage(i).use { page ->
-                val k = 1400f / page.width
-                val bmp = Bitmap.createBitmap((page.width * k).roundToInt(), (page.height * k).roundToInt(), Bitmap.Config.ARGB_8888)
-                bmp.eraseColor(Color.WHITE)
-                page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                bmp
-            }
-        }
-    }.also { tmp.delete() }
-}
-
-fun Bitmap.toJpeg(quality: Int = 85): ByteArray =
-    ByteArrayOutputStream().also { compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()

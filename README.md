@@ -6,6 +6,7 @@ Photograph or upload bills and receipts. Bill Ledger reads each one, sorts it in
 
 - **Add bills three ways:** take a photo (on phones with a camera), choose photos or PDFs, or share a bill to Bill Ledger from WhatsApp, Gmail or your gallery. You can also type one in by hand.
 - **Reads bills on the phone:** Google ML Kit text recognition finds the text, then simple rules pick out the payee, dates, total, currency, category and each item line with its quantity. It is free, works offline, and needs no internet permission, so photos and data never leave the device. Any result can be corrected by tapping the bill.
+- **Long receipts:** photograph a long hypermarket bill in parts, top to bottom, overlapping a line or two each time. The app reads every part, removes the lines repeated where photos overlap, and saves one bill. Several photos chosen or shared at once can also be read as one long bill. Every page of a PDF e-receipt is read. If the items found don't add up to the printed total, the bill is flagged so a missed line can be fixed.
 - **Overview:** the latest month's total and how it changed, spending by category, a month-by-month chart, recurring bills and your biggest payees.
 - **Item tracker:** pick an item such as *Milk* and see, for each month or year, how many times you bought it, how much you bought (e.g. 8 L), what it cost and the price per unit.
 - **Excel workbook that updates itself:** link a workbook once (in Downloads, Google Drive, etc.), and the app rewrites it after every change. The sheets are:

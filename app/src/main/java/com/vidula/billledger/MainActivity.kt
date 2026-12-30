@@ -17,7 +17,11 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -67,8 +71,11 @@ class MainActivity : ComponentActivity() {
 
     /** A bill shared from the gallery, WhatsApp, email etc. */
     private fun handleShare(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_SEND) return
-        IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.let { vm.read(listOf(it)) }
+        when (intent?.action) {
+            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.let { vm.read(listOf(it)) }
+            // several photos shared at once: ask whether they are one long bill
+            Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.let { vm.askHowToRead(it) }
+        }
     }
 }
 
@@ -90,14 +97,23 @@ private fun App(vm: AppViewModel) {
     var editing by remember { mutableStateOf<BillWithItems?>(null) }
     var adding by remember { mutableStateOf(false) }
     var photoUri by rememberSaveable { mutableStateOf<String?>(null) }
+    // photos taken so far of one bill; a long receipt is shot in parts, top to bottom
+    // kept as one line per photo so it survives Android restarting the app while the camera is open
+    var photoPartsText by rememberSaveable { mutableStateOf("") }
+    val photoParts = photoPartsText.lines().filter { it.isNotBlank() }
+    var askNextPart by rememberSaveable { mutableStateOf(false) }
+    val pendingChoice by vm.pendingChoice.collectAsStateWithLifecycle()
     val hasCamera = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
 
     LaunchedEffect(msg) { msg?.let { snack.showSnackbar(it); vm.message.value = null } }
 
     val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        photoUri?.let { if (ok) vm.read(listOf(Uri.parse(it))) }
+        val shot = photoUri
+        if (ok && shot != null) photoPartsText = (photoPartsText + "\n" + shot).trim()
+        // after a photo (or a cancelled one, if parts are waiting) ask about the next part
+        askNextPart = photoPartsText.isNotBlank()
     }
-    val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.read(it) }
+    val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.askHowToRead(it) }
     val createLinked = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(XLSX)) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         runCatching {
@@ -150,6 +166,41 @@ private fun App(vm: AppViewModel) {
                 )
             }
         }
+    }
+
+    if (askNextPart && photoParts.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text(if (photoParts.size == 1) "Photo taken" else "Part ${photoParts.size} taken") },
+            text = {
+                Text(
+                    if (photoParts.size == 1) "Is the receipt longer than this photo? Photograph the next section too, overlapping the last line or two of this one. All parts are read as one bill."
+                    else "${photoParts.size} parts of this bill so far. Add the next section, or finish to read them as one bill."
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    vm.readAsOne(photoParts.map { Uri.parse(it) })
+                    photoPartsText = ""; askNextPart = false
+                }) { Text(if (photoParts.size == 1) "Done — read bill" else "Done — read ${photoParts.size} parts") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { photoPartsText = ""; askNextPart = false }) { Text("Discard") }
+                    TextButton(onClick = { askNextPart = false; camera() }) { Text("Add next part") }
+                }
+            },
+        )
+    }
+
+    pendingChoice?.let { uris ->
+        AlertDialog(
+            onDismissRequest = { vm.pendingChoice.value = null },
+            title = { Text("${uris.size} files chosen") },
+            text = { Text("Are these parts of one long bill, photographed top to bottom? Or is each one a separate bill?") },
+            confirmButton = { Button(onClick = { vm.pendingChoice.value = null; vm.readAsOne(uris) }) { Text("One long bill") } },
+            dismissButton = { TextButton(onClick = { vm.pendingChoice.value = null; vm.read(uris) }) { Text("Separate bills") } },
+        )
     }
 
     if (adding || editing != null) {

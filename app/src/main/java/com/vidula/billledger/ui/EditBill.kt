@@ -93,7 +93,13 @@ fun EditBillDialog(existing: BillWithItems?, currency: String, onDismiss: () -> 
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(total, { total = it }, label = { Text("Total") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        supportingText = { if (items.isNotEmpty()) Text("Items add up to ${"%.2f".format(itemSum)}") }, modifier = Modifier.weight(1.4f))
+                        supportingText = {
+                            if (items.isNotEmpty()) {
+                                val t = total.toDoubleOrNull()
+                                val off = t != null && items.size >= 2 && kotlin.math.abs(t - itemSum) > maxOf(0.05, t * 0.005) && kotlin.math.abs(t - itemSum * 1.05) > maxOf(0.10, t * 0.005)
+                                Text("Items add up to ${"%.2f".format(itemSum)}" + if (off) " — a line may be missing" else "", color = if (off) l.red else l.mute)
+                            }
+                        }, modifier = Modifier.weight(1.4f))
                     OutlinedTextField(cur, { cur = it.uppercase().take(3) }, label = { Text("Currency") }, singleLine = true, modifier = Modifier.weight(1f))
                 }
                 Box {

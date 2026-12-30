@@ -14,10 +14,10 @@ import com.vidula.billledger.data.SettingsStore
 import com.vidula.billledger.data.newBillId
 import com.vidula.billledger.excel.Workbook
 import com.vidula.billledger.excel.XlsxReader
-import com.vidula.billledger.reading.Draft
 import com.vidula.billledger.reading.NotABillException
 import com.vidula.billledger.reading.OnDeviceReader
-import com.vidula.billledger.reading.loadPages
+import com.vidula.billledger.reading.forEachPage
+import com.vidula.billledger.reading.totalCheck
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-enum class QState { WAITING, READING, DONE, FAILED }
+enum class QState { WAITING, READING, DONE, CHECK, FAILED }
 data class QueueItem(val key: Long, val name: String, val state: QState, val message: String)
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -57,33 +57,63 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- reading bills ----------
 
+    /** Several photos or files picked at once: the screen asks whether they are one long bill or separate bills. */
+    val pendingChoice = MutableStateFlow<List<Uri>?>(null)
+
+    fun askHowToRead(uris: List<Uri>) {
+        when {
+            uris.isEmpty() -> Unit
+            uris.size == 1 -> read(uris)
+            // gallery names (IMG_20261230_171502…) sort in the order the photos were taken
+            else -> pendingChoice.value = uris.sortedBy { displayName(it, full = true).lowercase() }
+        }
+    }
+
+    /** Every file is its own bill. */
     fun read(uris: List<Uri>) {
         if (uris.isEmpty()) return
         val items = uris.map { QueueItem(System.nanoTime(), displayName(it), QState.WAITING, "Waiting") }
         _queue.update { (it + items).takeLast(8) }
         viewModelScope.launch {
-            uris.zip(items).forEach { (uri, q) ->
-                setQ(q.key, QState.READING, "Reading…")
-                try {
-                    val d = readOne(uri)
-                    val id = newBillId()
-                    dao.save(Bill(id, d.date, d.vendor, d.category, d.total, d.currency, d.due, d.notes), d.items)
-                    setQ(q.key, QState.DONE, "${d.vendor} · ${Money.format(d.total, d.currency)} · ${d.items.size} items")
-                } catch (e: Exception) {
-                    setQ(q.key, QState.FAILED, when (e) {
-                        is NotABillException -> e.message ?: "Couldn't read it"
-                        else -> "Couldn't read it — add it by hand"
-                    })
-                }
-            }
+            uris.zip(items).forEach { (uri, q) -> readAndSave(listOf(uri), q.key) }
             scheduleExcelSync()
         }
     }
 
-    private suspend fun readOne(uri: Uri): Draft {
-        val s = _settings.value
-        val pages = withContext(Dispatchers.IO) { loadPages(getApplication(), uri) }
-        return withContext(Dispatchers.Default) { OnDeviceReader.read(pages, s.currency) }
+    /** All the files are parts of one bill, in order: photos of a long receipt taken top to bottom. */
+    fun readAsOne(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val q = QueueItem(System.nanoTime(), if (uris.size == 1) displayName(uris[0]) else "Long bill · ${uris.size} parts", QState.WAITING, "Waiting")
+        _queue.update { (it + q).takeLast(8) }
+        viewModelScope.launch {
+            readAndSave(uris, q.key)
+            scheduleExcelSync()
+        }
+    }
+
+    private suspend fun readAndSave(uris: List<Uri>, key: Long) {
+        setQ(key, QState.READING, "Reading…")
+        try {
+            val parts = mutableListOf<List<String>>()
+            for ((i, uri) in uris.withIndex()) {
+                forEachPage(getApplication(), uri) { page ->
+                    if (uris.size > 1) setQ(key, QState.READING, "Reading part ${i + 1} of ${uris.size}…")
+                    parts += OnDeviceReader.readRows(page)
+                }
+            }
+            val d = withContext(Dispatchers.Default) { OnDeviceReader.parseParts(parts, _settings.value.currency) }
+            dao.save(Bill(newBillId(), d.date, d.vendor, d.category, d.total, d.currency, d.due, d.notes), d.items)
+            val check = totalCheck(d.total, d.items)
+            setQ(key, if (check == null) QState.DONE else QState.CHECK,
+                "${d.vendor} · ${Money.format(d.total, d.currency)} · ${d.items.size} items" + (check?.let { " — $it" } ?: ""))
+        } catch (e: Exception) {
+            setQ(key, QState.FAILED, when (e) {
+                is NotABillException -> e.message ?: "Couldn't read it"
+                else -> "Couldn't read it — add it by hand"
+            })
+        } catch (e: OutOfMemoryError) {
+            setQ(key, QState.FAILED, "Too large to read — try fewer or smaller photos")
+        }
     }
 
     private fun setQ(key: Long, st: QState, msg: String) =
@@ -91,11 +121,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearQueue() = _queue.update { l -> l.filter { it.state == QState.READING || it.state == QState.WAITING } }
 
-    private fun displayName(uri: Uri): String = runCatching {
+    private fun displayName(uri: Uri, full: Boolean = false): String = runCatching {
         getApplication<Application>().contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null
         }
-    }.getOrNull()?.let { if (it.length > 28) it.take(25) + "…" else it } ?: "Photo"
+    }.getOrNull()?.let { if (!full && it.length > 28) it.take(25) + "…" else it } ?: if (full) uri.toString() else "Photo"
 
     // ---------- editing ----------
 

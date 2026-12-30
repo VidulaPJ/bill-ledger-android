@@ -61,13 +61,18 @@ fun OverviewScreen(
                 if (hasCamera) Button(onClick = onCamera, colors = ButtonDefaults.buttonColors(containerColor = l.red, contentColor = androidx.compose.ui.graphics.Color.White), modifier = Modifier.weight(1f).height(48.dp)) { Text("Take photo") }
                 OutlinedButton(onClick = onFiles, modifier = Modifier.weight(1f).height(48.dp)) { Text(if (hasCamera) "Choose files" else "Upload bills") }
             }
+            Text(
+                if (hasCamera) "Long hypermarket receipt? Photograph it in parts, top to bottom, and the app joins them into one bill."
+                else "Long receipt? Choose all its photos together and pick \"One long bill\".",
+                color = l.mute, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp)
+            )
             TextButton(onClick = onManual) { Text("Add a bill by hand") }
             if (queue.isNotEmpty()) {
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(l.card).padding(10.dp)) {
                     queue.forEach { q ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                             Text(q.name, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                            Text(q.message, color = if (q.state == QState.FAILED) l.red else l.mute, style = MaterialTheme.typography.labelMedium, maxLines = 2)
+                            Text(q.message, color = if (q.state == QState.FAILED || q.state == QState.CHECK) l.red else l.mute, style = MaterialTheme.typography.labelMedium, maxLines = 2)
                         }
                     }
                     if (queue.none { it.state == QState.READING || it.state == QState.WAITING })
