@@ -1,7 +1,7 @@
 <resources>
     <style name="Theme.BillLedger" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">#D5DBE0</item>
+        <item name="android:statusBarColor">#FAF7F3</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowBackground">#FFFFFF</item>
+        <item name="android:windowBackground">#FAF7F3</item>
     </style>
 </resources>

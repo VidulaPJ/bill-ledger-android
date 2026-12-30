@@ -66,7 +66,7 @@ fun ItemsScreen(lines: List<Line>, cur: String) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             shown.forEach { name ->
                 FilterChip(selected = name == selected, onClick = { item = name; query = "" }, label = { Text(name) },
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = l.red, selectedLabelColor = Color.White))
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = l.accentStrong, selectedLabelColor = Color.White))
             }
             if (shown.isEmpty()) Text("No item called “${titleCase(query)}” yet.", color = l.mute)
         }

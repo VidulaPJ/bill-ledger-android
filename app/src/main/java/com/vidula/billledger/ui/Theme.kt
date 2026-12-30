@@ -13,12 +13,34 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-/** Control-room palette: steel panel, black ink, white cards, one alarm red. */
+/**
+ * Vidula's apps brand, "Plum & gold" (see claude/brand.md in the project): plum brand surfaces, ivory page,
+ * charcoal text, gold brand marks, and jade as Bill Ledger's own accent. Red is kept for warnings only.
+ */
 @Immutable
-data class Ledger(val panel: Color, val card: Color, val ink: Color, val mute: Color, val line: Color, val red: Color, val bar: Color, val onInk: Color)
+data class Ledger(
+    val page: Color, val panel: Color, val card: Color, val ink: Color, val mute: Color, val line: Color,
+    val hero: Color, val onHero: Color, val bar: Color,
+    val accent: Color, val accentStrong: Color, val gold: Color, val warn: Color,
+    val up: Color, val down: Color,
+) {
+    // older names, kept so every screen reads the same palette
+    val onInk: Color get() = onHero
+    val red: Color get() = warn
+}
 
-private val LightLedger = Ledger(Color(0xFFD5DBE0), Color.White, Color(0xFF0D0F11), Color(0xFF4D565E), Color(0xFFB9C1C8), Color(0xFFE8251A), Color(0xFF0D0F11), Color.White)
-private val DarkLedger = Ledger(Color(0xFF22272B), Color(0xFF1C2024), Color(0xFFEEF1F3), Color(0xFFA3ACB4), Color(0xFF353B41), Color(0xFFE8251A), Color(0xFFDFE4E8), Color(0xFF16191C))
+private val LightLedger = Ledger(
+    page = Color(0xFFFAF7F3), panel = Color(0xFFEFE8F0), card = Color.White, ink = Color(0xFF221C26), mute = Color(0xFF6B6170),
+    line = Color(0xFFE7E1E8), hero = Color(0xFF3B1F4A), onHero = Color(0xFFFAF7F3), bar = Color(0xFF3B1F4A),
+    accent = Color(0xFF3E9C8F), accentStrong = Color(0xFF2A7A6F), gold = Color(0xFFE7A93A), warn = Color(0xFFC8372D),
+    up = Color(0xFFFF9C8F), down = Color(0xFF7FD1C4),
+)
+private val DarkLedger = Ledger(
+    page = Color(0xFF1B141F), panel = Color(0xFF2A2030), card = Color(0xFF231A28), ink = Color(0xFFF3EEF5), mute = Color(0xFFB3A8B8),
+    line = Color(0xFF3A2F40), hero = Color(0xFF4A2B5C), onHero = Color(0xFFFAF7F3), bar = Color(0xFFCDBFD6),
+    accent = Color(0xFF5BB8AA), accentStrong = Color(0xFF2A7A6F), gold = Color(0xFFE7A93A), warn = Color(0xFFF08A7E),
+    up = Color(0xFFFF9C8F), down = Color(0xFF7FD1C4),
+)
 
 val LocalLedger = staticCompositionLocalOf { LightLedger }
 
@@ -27,13 +49,15 @@ fun BillLedgerTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val l = if (dark) DarkLedger else LightLedger
     val scheme = if (dark) darkColorScheme(
-        primary = l.ink, onPrimary = l.onInk, secondary = l.red, onSecondary = Color.White,
-        background = Color(0xFF16191C), surface = Color(0xFF16191C), surfaceVariant = l.panel, onSurface = l.ink, onBackground = l.ink,
-        error = l.red, outline = l.line, secondaryContainer = l.red, onSecondaryContainer = Color.White,
+        primary = Color(0xFFE5D6EE), onPrimary = Color(0xFF2A1A33), secondary = l.accent, onSecondary = Color(0xFF0E2E2A),
+        secondaryContainer = Color(0xFF1F4A44), onSecondaryContainer = Color(0xFFD5F0EB),
+        background = l.page, surface = l.page, surfaceVariant = l.panel, onSurface = l.ink, onBackground = l.ink, onSurfaceVariant = l.mute,
+        error = l.warn, outline = l.line,
     ) else lightColorScheme(
-        primary = l.ink, onPrimary = l.onInk, secondary = l.red, onSecondary = Color.White,
-        background = Color.White, surface = Color.White, surfaceVariant = l.panel, onSurface = l.ink, onBackground = l.ink,
-        error = l.red, outline = l.line, secondaryContainer = l.red, onSecondaryContainer = Color.White,
+        primary = l.hero, onPrimary = l.onHero, secondary = l.accentStrong, onSecondary = Color.White,
+        secondaryContainer = Color(0xFFDDEFEB), onSecondaryContainer = Color(0xFF1F5A52),
+        background = l.page, surface = l.page, surfaceVariant = l.panel, onSurface = l.ink, onBackground = l.ink, onSurfaceVariant = l.mute,
+        error = l.warn, outline = l.line,
     )
     val base = Typography()
     val type = base.copy(

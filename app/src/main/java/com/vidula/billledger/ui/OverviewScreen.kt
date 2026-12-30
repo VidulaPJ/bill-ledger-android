@@ -41,7 +41,7 @@ fun OverviewScreen(
         // ---- steel panel: headline, add buttons, readout
         Column(Modifier.fillMaxWidth().background(l.panel).padding(horizontal = 18.dp, vertical = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("■ ", color = l.red, fontSize = 16.sp)
+                Text("● ", color = l.accent, fontSize = 16.sp)
                 Text("Bill Ledger", fontWeight = FontWeight.Bold, fontSize = 17.sp)
             }
             Spacer(Modifier.height(10.dp))
@@ -58,7 +58,7 @@ fun OverviewScreen(
                 color = l.mute, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp)
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (hasCamera) Button(onClick = onCamera, colors = ButtonDefaults.buttonColors(containerColor = l.red, contentColor = androidx.compose.ui.graphics.Color.White), modifier = Modifier.weight(1f).height(48.dp)) { Text("Take photo") }
+                if (hasCamera) Button(onClick = onCamera, colors = ButtonDefaults.buttonColors(containerColor = l.accentStrong, contentColor = androidx.compose.ui.graphics.Color.White), modifier = Modifier.weight(1f).height(48.dp)) { Text("Take photo") }
                 OutlinedButton(onClick = onFiles, modifier = Modifier.weight(1f).height(48.dp)) { Text(if (hasCamera) "Choose files" else "Upload bills") }
             }
             Text(
@@ -85,7 +85,7 @@ fun OverviewScreen(
                 Text(Money.short(o.latestTotal, cur), color = l.onInk, fontSize = 44.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 if (change != null) Text(
                     "${if (change > 0) "▲" else "▼"} ${"%.0f".format(kotlin.math.abs(change))}% vs ${Labels.monthShort(o.previous!!)} (${Money.short(o.previousTotal, cur)})",
-                    color = if (change > 0) androidx.compose.ui.graphics.Color(0xFFFF6A5F) else androidx.compose.ui.graphics.Color(0xFF7BD88F), fontWeight = FontWeight.SemiBold
+                    color = if (change > 0) l.up else l.down, fontWeight = FontWeight.SemiBold
                 )
                 Spacer(Modifier.height(14.dp))
                 Row {

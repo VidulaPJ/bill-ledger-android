@@ -36,7 +36,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) =
 fun LedgerCard(modifier: Modifier = Modifier, dark: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val l = LocalLedger.current
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (dark) l.ink else l.card).padding(18.dp),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (dark) l.hero else l.card).padding(18.dp),
         content = content
     )
 }
@@ -62,7 +62,7 @@ fun Strip(name: String, fraction: Float, value: String, sub: String, highlight: 
         }
         Spacer(Modifier.height(6.dp))
         Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(3.dp)).background(l.panel)) {
-            Box(Modifier.fillMaxWidth(fraction.coerceIn(0.01f, 1f)).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(if (highlight) l.red else l.bar))
+            Box(Modifier.fillMaxWidth(fraction.coerceIn(0.01f, 1f)).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(if (highlight) l.accent else l.bar))
         }
     }
 }
@@ -79,7 +79,7 @@ fun BarChart(labels: List<String>, values: List<Double>, valueText: (Double) -> 
             Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
                 if (!dense || last || i % 2 == values.size % 2)
                     Text(valueText(v), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
-                Box(Modifier.width(28.dp).fillMaxHeight((v / max * 0.78).toFloat().coerceAtLeast(0.005f)).clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)).background(if (last) l.red else l.bar))
+                Box(Modifier.width(28.dp).fillMaxHeight((v / max * 0.78).toFloat().coerceAtLeast(0.005f)).clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)).background(if (last) l.accent else l.bar))
                 Text(labels[i], fontSize = 11.sp, color = l.mute, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
             }
         }
